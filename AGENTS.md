@@ -1,0 +1,106 @@
+# block-sparse-attn-mars 构建与验证（HPCC 栈）
+
+Upstream [mit-han-lab/Block-Sparse-Attention](https://github.com/mit-han-lab/Block-Sparse-Attention)
+**0.0.2** source (block sparse attention kernels, FlashAttention-2.4.2-derived),
+ported to run natively on **Mars HTHPCC (hpcc)** GPUs.
+Built against HPCC SDK 3.10.2.6 + torch 2.13 + Python 3.12.
+
+
+
+> **Mars 版本**：`block-sparse-attn0.0.2-hpcc3.10.2.6`。
+
+## Why this is more than a rename
+
+Mars htcore GPUs execute warps of **64 lanes** with a native **16x16x16** MMA unit,
+while the upstream kernels are written for NVIDIA SM80 (32-lane warps, 16x8x16 MMA).
+The port therefore adapts the execution model, not just identifiers:
+
+- **MMA atoms**: `SM80_16x8x16_F32F16F16F32_TN` / `..._BF16...` →
+  `HPCC_16x16x16_F32F16F16F32` / `HPCC_16x16x16_F32BF16BF16F32`
+  (SDK cute atoms, `ThrID = 64`). These atoms have `ALayout == BLayout == CLayout`,
+  so the QK^T accumulator fragment is directly usable as the P@V A-operand —
+  the m16n8 register reshapes (`convert_layout_rowcol_Aregs`) are gone.
+- **Thread model**: `kNThreads = kNWarps * 64`; all warp-relative indexing
+  (`tidx / 32` → `tidx / 64`, mask row `lane % 16`, column segment `lane / 16`,
+  dropout blocks 16x32 → 16x64/16x16-tile granularity) updated in fwd/bwd kernels,
+  masks (causal/local/streaming/alibi) and epilogues.
+- **Row reductions**: softmax max/sum reduce across the lanes sharing a row
+  (`{r, r+16, r+32, r+48}`, `Partialreduce64`) instead of the NVIDIA quad pattern;
+  all shuffle masks widened to 64-bit.
+- **S_dmask output**: written through the MMA's own `partition_C` mapping
+  (layout-exact) instead of the hand-matched `GmemTiledCopyP` enumeration.
+- **Dropout**: element-wise philox application keyed by each element's 16x16 tile
+  and column-within-tile position — layout-independent, so forward and backward
+  reproduce identical patterns (the `offset` carries no per-thread term).
+- **Backward dQ accumulation**: dQaccum reads/writes pair fragment values with gmem
+  positions through `TiledMmadQ::partition_C` (the old enumerations were hand-matched
+  to m16n8/256-thread layouts); gmem copy thread layouts parameterized by `kNThreads`.
+- **Smem copies**: LDSM (`ldmatrix`) atoms replaced by `DefaultCopy` — the SDK's LDSM
+  emulation only serves lanes < 32 of a 64-lane warp; `warpcontiguousN` copy helpers
+  (which hardcode the m16n8 ValLayout=2 assumption) replaced by plain
+  `make_tiled_copy_B/C`.
+- **cp.async**: `Has_cp_async = false` (the SDK emulates cp.async synchronously);
+  the `cp_async_fence/wait` calls degrade to no-ops.
+- **Shared-memory re-tiling**: X201 allows only 64KB smem per block (the NVIDIA
+  128x128 tiles need ~128KB). Fwd/bwd tiles re-chosen per head dim:
+  hdim32 fwd `(128,64)` / bwd `(128,64)`, hdim64 `(64,64)`, hdim128 `(32,64)`;
+  all TiledMmaSdP/dKV/dQ atom layouts use NS=1 (every warp along M). The hdim32
+  backward tile must keep `kBlockM=128`: with `kBlockM=64` the gmem-copy atom
+  degenerates to a single M-pass (ATOM_M=1) and the backward gradients come out
+  wrong on htcore — `kBlockM=128` restores ATOM_M=2, as on the working
+  hdim64/128 configs.
+- **S_dmask write path**: partitioned through the MMA's own `partition_C` (natural
+  `(row, col)` gmem placement, mechanism-verified) and advanced in lockstep with
+  the legacy `tPgP` pointer — including the blockmask *skip* iterations, where no
+  write happens but the position must still advance or later tiles land shifted.
+- **Python-side contract**: `_get_block_size()` returns the htcore tile sizes, and
+  `convert_flash_attn_S_to_softmax()` skips the NVIDIA m16n8k16 fragment-scatter
+  decode (the S_dmask buffer is already in natural order on this target).
+- **cutlass → hctlass** (SDK CUTLASS port); bundled `csrc/cutlass` submodule unused.
+- **PTX portability** (htcore-unsupported instructions → bit-exact portable C++):
+  `cvt.rn.relu.f16x2.f32`, `mul.wide.u32` (philox), `set.le.u32.f16x2` (superseded by
+  the element-wise dropout rewrite).
+- `setup.py`: skips the CUDA >= 11.7 gate under `HPCC_PATH` (cu-bridge reports a lower
+  compat version while targeting htcore).
+
+## Build
+
+```bash
+export CUDA_HOME=$HOME/fa-cudir        # bin/nvcc,gnu wrappers -> cucc -> htcc
+export HPCC_PATH=/opt/hpcc
+export PATH=$CUDA_HOME/bin:$HPCC_PATH/htgpu_llvm/bin:$PATH
+export LD_LIBRARY_PATH=$HPCC_PATH/lib:$HPCC_PATH/htgpu_llvm/lib:$HPCC_PATH/ompi/lib:$LD_LIBRARY_PATH
+export HTCC_TOOLCHAIN_PROGRAM_TIMEOUT=3
+export BLOCK_SPARSE_ATTN_FORCE_BUILD=TRUE
+export FLASH_ATTN_LOCAL_VERSION=mars3.10.2.6   # optional: +local version suffix
+
+python setup.py bdist_wheel -d dist
+# → dist/block_sparse_attn-0.0.2+mars3.10.2.6-cp312-cp312-linux_x86_64.whl
+```
+
+## Real-card verification (Mars X201)
+
+Verified on 2x Mars X201 (HPCC SDK 3.10.2.6, torch 2.13, Python 3.12,
+`CUDA_VISIBLE_DEVICES` pinned per run), using the trimmed upstream correctness
+suites (`block_sparse_tests/{fwd,fwdbwd}`):
+
+| suite | tests | result |
+|---|---|---|
+| `fwd/full_test.py` (2 dtype x 2 mha/gqa x 3 head dims x 2 seqlen configs x 3 causal combos x 2 dropout x 3 sparsity) | 432 | **432 passed** |
+| `fwdbwd/full_test.py` (same grid, fwd+bwd) | 288 | **288 passed** |
+
+Assertion gates (upstream): `maxdiff(kernel, fp32-ref) <= 2x maxdiff(fp16-pytorch-ref,
+fp32-ref)` for fwd (3x for dq/dk/dv). Measured margins are comfortable — e.g.
+1024x1024 D=128 causal+dropout: fwd 0.00098 vs pytorch-ref 0.00195;
+dq/dk/dv 0.00195 vs 0.00195. Kernel dropout fraction matches the requested rate
+(0.172 for p=0.17) and fwd/bwd reproduce identical patterns. Varlen padding,
+blockmask sparsity (0/0.3/1.0), streaming + exact-streaming masks, sink/local
+window heads, alibi-free paths, mha and gqa, fp16 and bf16 all covered.
+
+
+Runtime note: torch in this stack keys its hpcc integrations off `HPCC_PATH`
+(`torch._utils_internal.USE_HPCC`); run tests with `HPCC_PATH=/opt/hpcc` exported.
+
+## License
+
+Preserves the upstream license — see [`LICENSE`](LICENSE).
