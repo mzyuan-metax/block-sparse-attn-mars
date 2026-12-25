@@ -1,7 +1,5 @@
 # block-sparse-attn-mars
 
-[中文版](README_CN.md)
-
 ## 1. Overview
 
 Block-Sparse-Attention is a library of block sparse attention kernels derived from
