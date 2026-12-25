@@ -8,7 +8,7 @@ from typing import Optional, Tuple
 
 def _get_block_size(device, head_dim, is_dropout, is_causal):
     # This should match the block sizes in the CUDA kernel.
-    # htcore (Mars X201) target: the 64KB shared-memory-per-block limit forces
+    # htcore target: the 64KB shared-memory-per-block limit forces
     # smaller tiles than NVIDIA (fwd/bwd kernels re-tiled accordingly); the
     # choice is independent of dropout/causal on this target.
     assert head_dim <= 256
