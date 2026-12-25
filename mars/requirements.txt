@@ -1,0 +1,7 @@
+# block-sparse-attn-mars 运行依赖（单一事实源；精确版本锁定）
+# 安装：bash mars/scripts/install_deps.sh（离线感知）
+# torch 由平台栈提供（Mars 版 torch，勿 pip 安装上游 torch）；版本记录：
+# torch==2.13.1+torch2.13.1-hpcc3.10.2.6
+einops>=0.7.0
+numpy>=1.24,<2.0
+pytest>=7.0
