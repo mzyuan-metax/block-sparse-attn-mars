@@ -10,16 +10,16 @@ attention with token granularity, streaming attention with block granularity, an
 block-sparse attention with blockmasks, local windows and sink heads — reducing
 the compute and memory-bandwidth cost of long-context attention.
 
-This repository is its native port to **Mars HTHPCC (hpcc)** GPUs. The port is a
-deep adaptation, not a rename: the execution model is rewritten for Mars htcore
-(64-lane warps, native 16x16x16 MMA) from the upstream NVIDIA SM80 target
-(32-lane warps, 16x8x16 MMA) — 13 adaptation items covering MMA atoms, warp
-indexing, row reductions, S_dmask write path, dropout, backward dQ accumulation,
-shared-memory copies and per-head-dim smem re-tiling (see
-[`mars/docs/PORT-DIFF.md`](mars/docs/PORT-DIFF.md)).
+This repository is its native port to **Mars HTHPCC (hpcc)** GPUs:
 
-- Upstream: [mit-han-lab/Block-Sparse-Attention](https://github.com/mit-han-lab/Block-Sparse-Attention) (BSD-3-Clause)
-- License: preserved upstream license, see [`LICENSE`](LICENSE)
+1. **Port depth**: deep adaptation, not a rename — the execution model is rewritten
+   for Mars htcore (64-lane warps, native 16x16x16 MMA) from the upstream NVIDIA
+   SM80 target (32-lane warps, 16x8x16 MMA).
+2. **Adaptation scope**: 13 items covering MMA atoms, warp indexing, row reductions,
+   S_dmask write path, dropout, backward dQ accumulation, shared-memory copies and
+   per-head-dim smem re-tiling (see [`mars/docs/PORT-DIFF.md`](mars/docs/PORT-DIFF.md)).
+3. **Upstream**: [mit-han-lab/Block-Sparse-Attention](https://github.com/mit-han-lab/Block-Sparse-Attention) (BSD-3-Clause).
+4. **License**: preserved upstream license, see [`LICENSE`](LICENSE).
 
 ### Versions
 
@@ -128,7 +128,7 @@ scripts (require flash_attn for baseline comparison):
 ## 8. Requirements
 
 - Hardware: Mars GPU
-- Software: HTHPCC SDK ≥ 3.10.2 (kernel driver matching the SDK)
+- Software: HTHPCC SDK ≥ 3.10.2.6 (kernel driver matching the SDK)
 - Key dependencies:
 
 | Dependency | Version |

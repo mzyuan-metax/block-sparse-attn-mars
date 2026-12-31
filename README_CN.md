@@ -8,14 +8,15 @@ Block-Sparse-Attention 是 FlashAttention-2.4.2 衍生的块稀疏注意力 kern
 多种稀疏注意力模式——token 粒度 streaming、块粒度 streaming、以及带 blockmask /
 局部窗口 / sink 头的块稀疏注意力——降低长上下文注意力的计算与访存带宽成本。
 
-本仓库是其 **Mars HTHPCC（hpcc）** 原生移植版。移植为深度适配而非改名：执行模型
-面向 Mars htcore（64-lane warp、原生 16x16x16 MMA）重写，自上游 NVIDIA SM80 目标
-（32-lane warp、16x8x16 MMA）——13 项适配覆盖 MMA 原子、warp 索引、行归约、
-S_dmask 写出路径、dropout、反向 dQ 累加、共享内存拷贝与按 head dim 的 smem 重切分
-（见 [`mars/docs/PORT-DIFF.md`](mars/docs/PORT-DIFF.md)）。
+本仓库是其 **Mars HTHPCC（hpcc）** 原生移植版：
 
-- 上游：[mit-han-lab/Block-Sparse-Attention](https://github.com/mit-han-lab/Block-Sparse-Attention)（BSD-3-Clause）
-- 许可：保留上游许可，见 [`LICENSE`](LICENSE)
+1. **移植性质**：深度适配而非改名——执行模型面向 Mars htcore（64-lane warp、
+   原生 16x16x16 MMA）重写，自上游 NVIDIA SM80 目标（32-lane warp、16x8x16 MMA）。
+2. **适配范围**：13 项覆盖 MMA 原子、warp 索引、行归约、S_dmask 写出路径、
+   dropout、反向 dQ 累加、共享内存拷贝与按 head dim 的 smem 重切分
+   （见 [`mars/docs/PORT-DIFF.md`](mars/docs/PORT-DIFF.md)）。
+3. **上游**：[mit-han-lab/Block-Sparse-Attention](https://github.com/mit-han-lab/Block-Sparse-Attention)（BSD-3-Clause）。
+4. **许可**：保留上游许可，见 [`LICENSE`](LICENSE)。
 
 ### 版本
 

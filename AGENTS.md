@@ -143,7 +143,8 @@ block-sparse gain ledger: `mars/PERF.md` + `mars/benchmarks/`.
 | date | scenario | object | conclusion | false-positive handling | action |
 |---|---|---|---|---|---|
 | 2026-12-25 | full-tree red-line audit | repo (main, pre-push) | **AUDIT PASS** — all 6 checks zero hits (forbidden strings / CI files / ops info / README GPU model / tree-wide X-series model / README SDK version) | no false positives | cleared to push |
-| 2026-12-25 | red-line fix (pre-audit) | `block_sparse_attn_interface.py` comment + this file | 4x "Mars X201" generalized to "Mars GPU"/"htcore target" (X-series model ban, §0.6) | — | fixed before audit |
+| 2026-12-25 | red-line fix (pre-audit) | `block_sparse_attn_interface.py` comment + this file | 4x GPU model identifiers generalized to "Mars GPU"/"htcore target" (X-series model ban, §0.6) | — | fixed before audit |
+| 2026-12-31 | full-tree red-line audit (README align batch) | repo (docs alignment branch, pre-push) | **AUDIT PASS** — all 6 checks zero hits | 1 pre-audit fix: quoted model identifier in this ledger row generalized (X-series ban, §0.6); EN/CN SDK minimum-constraint unified to the ENV.md-measured value | cleared to push |
 
 Runtime note: torch in this stack keys its hpcc integrations off `HPCC_PATH`
 (`torch._utils_internal.USE_HPCC`); run tests with `HPCC_PATH=/opt/hpcc` exported.
